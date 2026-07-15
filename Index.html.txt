@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BOOKADJ – Finde deinen DJ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          navy: '#0a2540',
+          navylight: '#123a63',
+          bookyellow: '#f1c40f',
+        },
+        fontFamily: { sans: ['Arial', 'Helvetica', 'sans-serif'] }
+      }
+    }
+  }
+</script>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; }
+  input[type=checkbox] { accent-color: #0a2540; }
+
+  /* ---------- Onboarding ---------- */
+  #onboarding-overlay {
+    transition: opacity .5s ease, visibility .5s ease;
+  }
+  #onboarding-overlay.hide {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  #onboarding-card {
+    transition: transform .5s cubic-bezier(.34,1.56,.64,1), opacity .5s ease;
+  }
+  #onboarding-overlay.hide #onboarding-card {
+    transform: scale(.85) translateY(30px);
+    opacity: 0;
+  }
+  .sound-btn.active {
+    background-color: #0a2540;
+    color: white;
+  }
+
+  /* ---------- Swipe Stack ---------- */
+  #card-stack {
+    perspective: 1200px;
+  }
+  .swipe-card {
+    transition: transform .45s cubic-bezier(.22,.61,.36,1), opacity .45s ease;
+    will-change: transform, opacity;
+  }
+  .swipe-card.fly-left {
+    transform: translateX(-140%) rotate(-18deg);
+    opacity: 0;
+  }
+  .swipe-card.fly-right {
+    transform: translateX(140%) rotate(18deg);
+    opacity: 0;
+  }
+  .swipe-card.fly-down {
+    transform: translateY(120%) scale(.9);
+    opacity: 0;
+  }
+  .swipe-btn {
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .swipe-btn:active {
+    transform: scale(.85);
+  }
+  .badge-pop {
+    animation: pop .5s ease;
+  }
+  @keyframes pop {
+    0% { transform: scale(0) rotate(-8deg); }
+    70% { transform: scale(1.15) rotate(2deg); }
+    100% { transform: scale(1) rotate(-4deg); }
+  }
+
+  /* ---------- Modal ---------- */
+  #detail-modal {
+    transition: opacity .3s ease, visibility .3s ease;
+  }
+  #detail-modal.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+  #detail-modal-card {
+    transition: transform .35s cubic-bezier(.34,1.56,.64,1), opacity .35s ease;
+  }
+  #detail-modal.hide #detail-modal-card {
+    transform: scale(.9) translateY(20px);
+    opacity: 0;
+  }
+
+  #toast {
+    transition: transform .3s ease, opacity .3s ease;
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  #toast.show { transform: translateY(0); opacity: 1; }
+
+  .fade-in { animation: fadeIn .4s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px);} to { opacity: 1; transform: translateY(0);} }
+</style>
+</head>
+<body class="bg-[#f4f6f8] text-navy min-h-screen">
+
+<!-- ===================== ONBOARDING OVERLAY ===================== -->
+<div id="onboarding-overlay" class="fixed inset-0 z-[100] bg-navy/90 backdrop-blur-sm flex items-center justify-center p-6">
+  <div id="onboarding-card" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8 relative overflow-hidden">
+    <div class="absolute -right-10 -top-10 w-32 h-32 bg-bookyellow/20 rounded-full"></div>
+    <div class="relative">
+      <div class="flex items-center gap-1 mb-1">
+        <i class="fa-solid fa-headphones-simple text-bookyellow text-xl"></i>
+        <span class="text-xl font-black text-navy">BOOK<span class="text-bookyellow">ADJ</span></span>
+      </div>
+      <h1 class="text-2xl font-black mt-3">Erzähl uns von deiner Party</h1>
+      <p class="text-navy/60 text-sm mt-1 mb-6">Nur 3 Fragen – dann zeigen wir dir passende DJs zum Smart-Budget-Preis.</p>
+
+      <form id="onboarding-form" class="space-y-5">
+        <div>
+          <label class="block text-sm font-bold mb-1.5"><i class="fa-solid fa-calendar-day text-bookyellow mr-1"></i> Wann feierst du?</label>
+          <input type="date" id="ob-date" required class="w-full border-2 border-gray-200 rounded-lg px-4 py-2.5 focus:border-navy focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-sm font-bold mb-1.5"><i class="fa-solid fa-location-dot text-bookyellow mr-1"></i> Wo feierst du?</label>
+          <input type="text" id="ob-location" required placeholder="Ort oder PLZ" class="w-full border-2 border-gray-200 rounded-lg px-4 py-2.5 focus:border-navy focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-sm font-bold mb-1.5"><i class="fa-solid fa-speaker text-bookyellow mr-1"></i> Brauchst du Sound-Technik?</label>
+          <div class="grid grid-cols-2 gap-3">
+            <button type="button" data-sound="yes" class="sound-btn border-2 border-gray-200 rounded-lg py-2.5 font-bold text-sm hover:border-navy transition">Ja, bitte</button>
+            <button type="button" data-sound="no" class="sound-btn border-2 border-gray-200 rounded-lg py-2.5 font-bold text-sm hover:border-navy transition">Nein, hab eigene Boxen</button>
+          </div>
+        </div>
+        <button type="submit" class="w-full bg-bookyellow text-navy font-black text-lg py-3.5 rounded-lg shadow-lg hover:bg-yellow-400 transition mt-2">
+          Passende DJs finden <i class="fa-solid fa-arrow-right ml-1"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== HEADER ===================== -->
+<header class="bg-navy text-white sticky top-0 z-40 shadow-lg">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between flex-wrap gap-4">
+    <div class="flex items-center gap-1">
+      <i class="fa-solid fa-headphones-simple text-bookyellow text-2xl"></i>
+      <span class="text-2xl font-black tracking-tight">BOOK<span class="text-bookyellow">ADJ</span></span>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2 text-sm text-white/70">
+        <i class="fa-solid fa-star text-bookyellow"></i>
+        <span id="fav-count">0</span> Favoriten
+      </div>
+      <div class="bg-white/10 rounded-full p-1 flex items-center gap-1">
+        <button id="mode-swipe" class="mode-btn px-4 py-2 rounded-full font-bold text-sm transition">Swipe-Modus 🎯</button>
+        <button id="mode-list" class="mode-btn px-4 py-2 rounded-full font-bold text-sm transition">Listen-Ansicht 📋</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10">
+
+  <!-- ===================== SWIPE MODE ===================== -->
+  <section id="swipe-view">
+    <div class="text-center mb-8">
+      <h2 class="text-2xl md:text-3xl font-black">Wisch dich zu deinem DJ</h2>
+      <p class="text-navy/60 text-sm mt-1">❌ Nächster DJ &nbsp;·&nbsp; ⭐ Favorit &nbsp;·&nbsp; ℹ️ Mehr Infos &nbsp;·&nbsp; ✅ Direkt anfragen</p>
+    </div>
+
+    <div id="card-stack" class="relative w-full max-w-sm mx-auto h-[540px]">
+      <!-- Karten werden per JS eingefügt -->
+    </div>
+
+    <div id="stack-empty" class="hidden text-center max-w-sm mx-auto bg-white rounded-2xl shadow-lg p-10">
+      <i class="fa-solid fa-champagne-glasses text-4xl text-bookyellow mb-4"></i>
+      <p class="font-black text-lg">Das war's – alle DJs gesehen!</p>
+      <p class="text-navy/60 text-sm mt-2">Schau in deinen Favoriten vorbei oder wechsle in die Listen-Ansicht.</p>
+      <button id="restart-stack" class="mt-5 bg-navy text-white font-bold px-6 py-2.5 rounded-lg hover:bg-navylight transition">Von vorne beginnen</button>
+    </div>
+
+    <div class="flex items-center justify-center gap-5 mt-8">
+      <button data-action="left" class="swipe-btn action-btn w-16 h-16 rounded-full bg-white shadow-lg text-2xl text-red-500 hover:shadow-xl">❌</button>
+      <button data-action="down" class="swipe-btn action-btn w-14 h-14 rounded-full bg-white shadow-lg text-xl text-bookyellow hover:shadow-xl">⭐</button>
+      <button data-action="up" class="swipe-btn action-btn w-14 h-14 rounded-full bg-white shadow-lg text-xl text-navy hover:shadow-xl">ℹ️</button>
+      <button data-action="right" class="swipe-btn action-btn w-16 h-16 rounded-full bg-navy shadow-lg text-2xl text-bookyellow hover:shadow-xl">✅</button>
+    </div>
+  </section>
+
+  <!-- ===================== LIST VIEW ===================== -->
+  <section id="list-view" class="hidden">
+    <div class="text-center mb-8">
+      <h2 class="text-2xl md:text-3xl font-black">Alle verfügbaren DJs</h2>
+      <p class="text-navy/60 text-sm mt-1">Filtere und sortiere, bis dein perfekter DJ oben steht.</p>
+    </div>
+
+    <div class="bg-white rounded-xl shadow p-5 mb-8 flex flex-wrap items-center gap-5">
+      <div class="flex items-center gap-2">
+        <label class="text-sm font-bold">Sortieren:</label>
+        <select id="sort-select" class="border-2 border-gray-200 rounded-lg px-3 py-2 text-sm focus:border-navy focus:outline-none">
+          <option value="price">Günstigster Preis</option>
+          <option value="rating">Beste Bewertung</option>
+          <option value="newest">Neueste DJs</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-2">
+        <input type="checkbox" id="filter-sound" class="w-4 h-4">
+        <label for="filter-sound" class="text-sm font-bold">Inklusive Sound-Anlage</label>
+      </div>
+      <div class="flex items-center gap-2">
+        <label class="text-sm font-bold">Genre:</label>
+        <select id="filter-genre" class="border-2 border-gray-200 rounded-lg px-3 py-2 text-sm focus:border-navy focus:outline-none">
+          <option value="all">Alle Genres</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="grid-view" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+  </section>
+</main>
+
+<!-- ===================== DETAIL / BOOKING MODAL ===================== -->
+<div id="detail-modal" class="hide fixed inset-0 z-[90] bg-navy/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+  <div id="detail-modal-card" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-8 relative overflow-hidden">
+    <button id="modal-close" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/90 shadow flex items-center justify-center text-navy hover:bg-gray-100 z-10">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+
+    <div id="modal-image" class="h-56 bg-cover bg-center"></div>
+
+    <div class="p-8">
+      <div class="flex items-start justify-between flex-wrap gap-2">
+        <div>
+          <h3 id="modal-name" class="text-2xl font-black"></h3>
+          <p id="modal-location" class="text-navy/60 text-sm mt-1"></p>
+        </div>
+        <a id="modal-instagram" href="#" target="_blank" class="text-navy/70 hover:text-bookyellow text-xl">
+          <i class="fa-brands fa-instagram"></i>
+        </a>
+      </div>
+
+      <div id="modal-genres" class="flex flex-wrap gap-2 mt-4"></div>
+
+      <p id="modal-bio" class="text-navy/70 text-sm mt-4 leading-relaxed"></p>
+
+      <div class="mt-6 border-t-2 border-dashed border-gray-200 pt-6">
+        <p class="text-xs font-black uppercase tracking-widest text-navy/50 mb-3">
+          <i class="fa-solid fa-suitcase-rolling mr-1"></i> Smart-Budget Extras
+        </p>
+        <div id="modal-extras" class="space-y-3"></div>
+      </div>
+
+      <div class="mt-6 bg-navy text-white rounded-xl p-6 flex items-center justify-between flex-wrap gap-4">
+        <div>
+          <p class="text-xs font-bold uppercase text-white/60">Gesamtpreis</p>
+          <p class="text-3xl font-black text-bookyellow" id="modal-total-price">49 €</p>
+        </div>
+        <a id="modal-book-btn" href="#booking-form" class="bg-bookyellow text-navy font-black px-6 py-3 rounded-lg hover:bg-yellow-400 transition text-center">
+          Unverbindlich anfragen
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast for favorites -->
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-navy text-white font-bold px-6 py-3 rounded-full shadow-xl z-[95] flex items-center gap-2">
+  <i class="fa-solid fa-star text-bookyellow"></i> <span id="toast-text">Zu Favoriten hinzugefügt</span>
+</div>
+
+<script>
+/* =====================================================================
+   DATENQUELLE — MOCK-ARRAY (SPÄTER DURCH AIRTABLE ERSETZEN)
+   ---------------------------------------------------------------------
+   Dieses "djData"-Array simuliert aktuell die Antwort einer Datenbank.
+   Sobald deine Airtable-Basis steht, ersetzt du den Block unten NICHT
+   durch statische Daten, sondern lädst ihn per fetch() nach, z. B.:
+
+   async function loadDjData() {
+     const res = await fetch('https://api.airtable.com/v0/DEINE_BASE_ID/DJs', {
+       headers: { Authorization: 'Bearer DEIN_AIRTABLE_API_KEY' }
+     });
+     const json = await res.json();
+     // Airtable liefert die Felder in record.fields — hier auf das
+     // gleiche Format wie djData unten mappen:
+     return json.records.map(record => ({
+       id: record.id,
+       name: record.fields.Name,
+       genres: record.fields.Genres,
+       equipment: record.fields.Equipment,
+       hasSound: record.fields.HasSound,
+       price: record.fields.Preis,
+       rating: record.fields.Bewertung,
+       location: record.fields.Ort,
+       image: record.fields.Bild?.[0]?.url,
+       bio: record.fields.Bio,
+       instagram: record.fields.Instagram,
+       badge: record.fields.Badge,
+       dateAdded: record.fields.Erstellt,
+     }));
+   }
+   // Danach überall djData durch das Ergebnis von loadDjData() ersetzen
+   // (z. B. in einer async init()-Funktion beim Seitenstart).
+   ===================================================================== */
+
+const djData = [
+  {
+    id: 1,
+    name: "DJ Lumo",
+    genres: ["House", "Charts"],
+    equipment: ["Eigener Laptop/Controller"],
+    hasSound: false,
+    price: 49,
+    rating: 4.9,
+    location: "Karlsruhe",
+    image: "https://images.unsplash.com/photo-1571266028243-d220c9a3d7f0?w=800&q=80",
+    bio: "Lumo legt seit 5 Jahren auf Hochzeiten und Geburtstagsfeiern auf. Sein Markenzeichen: nahtlose Übergänge zwischen Charts und House-Klassikern, die garantiert die Tanzfläche füllen.",
+    instagram: "https://instagram.com/",
+    badge: "Preistipp!",
+    dateAdded: "2026-06-01"
+  },
+  {
+    id: 2,
+    name: "DJ Vantana",
+    genres: ["Hip-Hop", "R&B", "Charts"],
+    equipment: ["Eigener Laptop/Controller", "Eigene Party-Box"],
+    hasSound: true,
+    price: 74,
+    rating: 5.0,
+    location: "Stuttgart",
+    image: "https://images.unsplash.com/photo-1571935441005-15866fc0e267?w=800&q=80",
+    bio: "Vantana ist Stammgast auf Studenten-Partys und Firmenfeiern gleichermaßen. Mit eigener Anlage im Gepäck bringt er Club-Feeling direkt zu dir nach Hause.",
+    instagram: "https://instagram.com/",
+    badge: "Bestseller!",
+    dateAdded: "2026-05-14"
+  },
+  {
+    id: 3,
+    name: "DJ Nele K.",
+    genres: ["Techno", "House"],
+    equipment: ["Eigener Laptop/Controller"],
+    hasSound: false,
+    price: 55,
+    rating: 4.7,
+    location: "Mannheim",
+    image: "https://images.unsplash.com/photo-1516873240891-4bf014598ab4?w=800&q=80",
+    bio: "Nele kommt aus der Karlsruher Club-Szene und bringt treibende Techno- und House-Sets mit, die auch auf privaten Partys für echte Club-Atmosphäre sorgen.",
+    instagram: "https://instagram.com/",
+    badge: null,
+    dateAdded: "2026-06-20"
+  },
+  {
+    id: 4,
+    name: "DJ Marco Reyes",
+    genres: ["Latin", "Charts", "80er/90er"],
+    equipment: ["Eigener Laptop/Controller"],
+    hasSound: false,
+    price: 45,
+    rating: 4.6,
+    location: "Heidelberg",
+    image: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=800&q=80",
+    bio: "Marco bringt Salsa-Feeling und Party-Klassiker aus drei Jahrzehnten zusammen. Beliebt bei Familienfeiern, weil für jede Altersgruppe etwas dabei ist.",
+    instagram: "https://instagram.com/",
+    badge: "Preistipp!",
+    dateAdded: "2026-04-02"
+  },
+  {
+    id: 5,
+    name: "DJ Sienna",
+    genres: ["Pop", "Charts", "House"],
+    equipment: ["Eigener Laptop/Controller", "Eigene Party-Box", "Lichtset"],
+    hasSound: true,
+    price: 89,
+    rating: 4.9,
+    location: "Karlsruhe",
+    image: "https://images.unsplash.com/photo-1520166012956-add9ba0835cb?w=800&q=80",
+    bio: "Sienna liefert das Rundum-Sorglos-Paket: eigene Anlage, eigenes Licht, jahrelange Bühnenerfahrung auf Firmenevents und großen Geburtstagsfeiern.",
+    instagram: "https://instagram.com/",
+    badge: "Bestseller!",
+    dateAdded: "2026-06-28"
+  },
+  {
+    id: 6,
+    name: "DJ Kaito",
+    genres: ["EDM", "Techno"],
+    equipment: ["Eigener Laptop/Controller"],
+    hasSound: false,
+    price: 52,
+    rating: 4.5,
+    location: "Pforzheim",
+    image: "https://images.unsplash.com/photo-1598387993441-a364f854c3e1?w=800&q=80",
+    bio: "Kaito ist der Newcomer unter den BOOKADJ-DJs: energiegeladene EDM-Sets, faire Preise und jede Menge Motivation für deinen nächsten Gig.",
+    instagram: "https://instagram.com/",
+    badge: null,
+    dateAdded: "2026-07-05"
+  }
+];
+
+/* =====================================================================
+   STATE
+   ===================================================================== */
+let stackData = [...djData];   // verbleibende DJs im Swipe-Stapel
+let favorites = [];
+let currentMode = "swipe";     // "swipe" | "list"
+let isAnimating = false;
+
+const EXTRA_DEFS = [
+  { key: "hour", label: "Zusatzstunde auflegen", price: 15, icon: "fa-hourglass-half" },
+  { key: "sound", label: "Sound-Anlage dazu buchen", price: 25, icon: "fa-volume-high", skipIfHasSound: true },
+  { key: "light", label: "Party-Lichtset", price: 15, icon: "fa-lightbulb" },
+  { key: "mic", label: "Mikrofon für Reden", price: 10, icon: "fa-microphone" },
+];
+
+/* =====================================================================
+   ONBOARDING
+   ===================================================================== */
+const onboardingOverlay = document.getElementById('onboarding-overlay');
+const onboardingForm = document.getElementById('onboarding-form');
+let selectedSound = null;
+
+document.querySelectorAll('.sound-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.sound-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedSound = btn.getAttribute('data-sound');
+  });
+});
+
+onboardingForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  onboardingOverlay.classList.add('hide');
+  setTimeout(() => { onboardingOverlay.remove(); }, 550);
+});
+
+/* =====================================================================
+   MODE TOGGLE
+   ===================================================================== */
+const swipeView = document.getElementById('swipe-view');
+const listView = document.getElementById('list-view');
+const modeSwipeBtn = document.getElementById('mode-swipe');
+const modeListBtn = document.getElementById('mode-list');
+
+function setActiveModeButtons() {
+  [modeSwipeBtn, modeListBtn].forEach(b => b.classList.remove('bg-bookyellow', 'text-navy'));
+  const activeBtn = currentMode === 'swipe' ? modeSwipeBtn : modeListBtn;
+  activeBtn.classList.add('bg-bookyellow', 'text-navy');
+}
+
+modeSwipeBtn.addEventListener('click', () => {
+  currentMode = 'swipe';
+  swipeView.classList.remove('hidden');
+  listView.classList.add('hidden');
+  setActiveModeButtons();
+});
+
+modeListBtn.addEventListener('click', () => {
+  currentMode = 'list';
+  listView.classList.remove('hidden');
+  swipeView.classList.add('hidden');
+  setActiveModeButtons();
+  renderList();
+});
+
+setActiveModeButtons();
+
+/* =====================================================================
+   SWIPE STACK RENDERING
+   ===================================================================== */
+const cardStackEl = document.getElementById('card-stack');
+const stackEmptyEl = document.getElementById('stack-empty');
+
+function renderStack() {
+  cardStackEl.innerHTML = '';
+
+  if (stackData.length === 0) {
+    stackEmptyEl.classList.remove('hidden');
+    return;
+  }
+  stackEmptyEl.classList.add('hidden');
+
+  // Zeige bis zu 3 Karten gestapelt (oberste zuletzt im DOM = oben sichtbar)
+  const visible = stackData.slice(0, 3).reverse();
+  visible.forEach((dj, i) => {
+    const depth = visible.length - 1 - i; // 0 = oberste Karte
+    const el = buildSwipeCard(dj, depth);
+    cardStackEl.appendChild(el);
+  });
+}
+
+function buildSwipeCard(dj, depth) {
+  const scale = 1 - depth * 0.04;
+  const translateY = depth * 14;
+  const isTop = depth === 0;
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'swipe-card absolute inset-0 bg-white rounded-2xl shadow-2xl overflow-hidden';
+  wrapper.style.transform = `translateY(${translateY}px) scale(${scale})`;
+  wrapper.style.zIndex = 10 - depth;
+  wrapper.dataset.djId = dj.id;
+
+  const badgeHtml = dj.badge
+    ? `<span class="badge-pop absolute top-4 left-4 bg-bookyellow text-navy text-xs font-black px-3 py-1.5 rounded-full shadow">
+         <i class="fa-solid fa-tag mr-1"></i>${dj.badge}
+       </span>`
+    : '';
+
+  wrapper.innerHTML = `
+    <div class="h-64 bg-cover bg-center relative" style="background-image:url('${dj.image}')">
+      ${badgeHtml}
+      <span class="absolute top-4 right-4 bg-white/90 text-navy text-xs font-black px-3 py-1.5 rounded-full shadow">
+        <i class="fa-solid fa-star text-bookyellow mr-1"></i>${dj.rating.toFixed(1)}
+      </span>
+      <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-navy/90 to-transparent p-5">
+        <p class="text-white text-2xl font-black">${dj.name}</p>
+        <p class="text-white/80 text-sm"><i class="fa-solid fa-location-dot mr-1"></i>${dj.location}</p>
+      </div>
+    </div>
+    <div class="p-5">
+      <div class="flex flex-wrap gap-2 mb-4">
+        ${dj.genres.map(g => `<span class="bg-navy/5 text-navy text-xs font-bold px-3 py-1 rounded-full">${g}</span>`).join('')}
+      </div>
+      <p class="text-xs font-black uppercase tracking-widest text-navy/40 mb-2">Equipment</p>
+      <ul class="text-sm text-navy/70 space-y-1 mb-4">
+        ${dj.equipment.map(e => `<li><i class="fa-solid fa-check text-bookyellow mr-1.5"></i>${e}</li>`).join('')}
+      </ul>
+      <p class="text-right text-2xl font-black text-navy">ab ${dj.price} €</p>
+    </div>
+  `;
+
+  if (isTop) {
+    wrapper.addEventListener('click', (e) => {
+      // Klick auf Karte selbst => Detailansicht (aber nicht wenn Aktions-Buttons unter der Karte geklickt wurden)
+      openDetailModal(dj);
+    });
+  }
+
+  return wrapper;
+}
+
+function handleSwipeAction(action) {
+  if (isAnimating || stackData.length === 0) return;
+  const topDj = stackData[0];
+  const topCardEl = cardStackEl.querySelector(`[data-dj-id="${topDj.id}"]`);
+  if (!topCardEl) return;
+
+  if (action === 'up') {
+    // Mehr Infos -> Modal öffnen, Karte bleibt im Stapel
+    openDetailModal(topDj);
+    return;
+  }
+
+  isAnimating = true;
+
+  if (action === 'left') {
+    topCardEl.classList.add('fly-left');
+  } else if (action === 'down') {
+    topCardEl.classList.add('fly-down');
+    addFavorite(topDj);
+  } else if (action === 'right') {
+    topCardEl.classList.add('fly-right');
+  }
+
+  topCardEl.addEventListener('transitionend', () => {
+    stackData.shift();
+    isAnimating = false;
+    renderStack();
+    if (action === 'right') {
+      openDetailModal(topDj, true);
+    }
+  }, { once: true });
+}
+
+document.querySelectorAll('.action-btn').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    handleSwipeAction(btn.getAttribute('data-action'));
+  });
+});
+
+document.getElementById('restart-stack').addEventListener('click', () => {
+  stackData = [...djData];
+  renderStack();
+});
+
+/* =====================================================================
+   FAVORITEN
+   ===================================================================== */
+const favCountEl = document.getElementById('fav-count');
+const toastEl = document.getElementById('toast');
+
+function addFavorite(dj) {
+  if (!favorites.find(f => f.id === dj.id)) {
+    favorites.push(dj);
+  }
+  favCountEl.textContent = favorites.length;
+  showToast(`${dj.name} zu Favoriten hinzugefügt`);
+}
+
+function showToast(text) {
+  document.getElementById('toast-text').textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+/* =====================================================================
+   LISTEN-ANSICHT
+   ===================================================================== */
+const gridViewEl = document.getElementById('grid-view');
+const sortSelect = document.getElementById('sort-select');
+const filterSound = document.getElementById('filter-sound');
+const filterGenre = document.getElementById('filter-genre');
+
+function populateGenreFilter() {
+  const genres = new Set();
+  djData.forEach(dj => dj.genres.forEach(g => genres.add(g)));
+  genres.forEach(g => {
+    const opt = document.createElement('option');
+    opt.value = g;
+    opt.textContent = g;
+    filterGenre.appendChild(opt);
+  });
+}
+populateGenreFilter();
+
+function renderList() {
+  let list = [...djData];
+
+  if (filterSound.checked) {
+    list = list.filter(dj => dj.hasSound);
+  }
+  if (filterGenre.value !== 'all') {
+    list = list.filter(dj => dj.genres.includes(filterGenre.value));
+  }
+
+  switch (sortSelect.value) {
+    case 'price':
+      list.sort((a, b) => a.price - b.price);
+      break;
+    case 'rating':
+      list.sort((a, b) => b.rating - a.rating);
+      break;
+    case 'newest':
+      list.sort((a, b) => new Date(b.dateAdded) - new Date(a.dateAdded));
+      break;
+  }
+
+  gridViewEl.innerHTML = list.map(dj => buildGridCard(dj)).join('');
+
+  gridViewEl.querySelectorAll('[data-grid-id]').forEach(card => {
+    card.addEventListener('click', () => {
+      const dj = djData.find(d => d.id == card.getAttribute('data-grid-id'));
+      openDetailModal(dj);
+    });
+  });
+}
+
+function buildGridCard(dj) {
+  const badgeHtml = dj.badge
+    ? `<span class="absolute top-3 left-3 bg-bookyellow text-navy text-xs font-black px-3 py-1 rounded-full shadow">${dj.badge}</span>`
+    : '';
+  return `
+    <div data-grid-id="${dj.id}" class="fade-in bg-white rounded-2xl shadow-lg overflow-hidden cursor-pointer hover:shadow-2xl hover:-translate-y-1 transition">
+      <div class="h-40 bg-cover bg-center relative" style="background-image:url('${dj.image}')">
+        ${badgeHtml}
+        <span class="absolute top-3 right-3 bg-white/90 text-navy text-xs font-black px-2.5 py-1 rounded-full shadow">
+          <i class="fa-solid fa-star text-bookyellow mr-1"></i>${dj.rating.toFixed(1)}
+        </span>
+      </div>
+      <div class="p-5">
+        <p class="font-black text-lg">${dj.name}</p>
+        <p class="text-navy/50 text-xs mb-3"><i class="fa-solid fa-location-dot mr-1"></i>${dj.location}</p>
+        <div class="flex flex-wrap gap-1.5 mb-4">
+          ${dj.genres.map(g => `<span class="bg-navy/5 text-navy text-[11px] font-bold px-2.5 py-1 rounded-full">${g}</span>`).join('')}
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-xl font-black">ab ${dj.price} €</span>
+          <span class="text-xs font-bold text-navy/50">${dj.hasSound ? '<i class="fa-solid fa-check text-bookyellow"></i> inkl. Sound' : 'ohne Sound'}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+sortSelect.addEventListener('change', renderList);
+filterSound.addEventListener('change', renderList);
+filterGenre.addEventListener('change', renderList);
+
+/* =====================================================================
+   DETAIL / BOOKING MODAL + LIVE-PREISRECHNER
+   ===================================================================== */
+const detailModal = document.getElementById('detail-modal');
+
+function openDetailModal(dj, focusBooking = false) {
+  document.getElementById('modal-image').style.backgroundImage = `url('${dj.image}')`;
+  document.getElementById('modal-name').textContent = dj.name;
+  document.getElementById('modal-location').innerHTML = `<i class="fa-solid fa-location-dot mr-1"></i>${dj.location} · <i class="fa-solid fa-star text-bookyellow mr-1"></i>${dj.rating.toFixed(1)}`;
+  document.getElementById('modal-instagram').href = dj.instagram;
+  document.getElementById('modal-bio').textContent = dj.bio;
+
+  document.getElementById('modal-genres').innerHTML = dj.genres
+    .map(g => `<span class="bg-navy/5 text-navy text-xs font-bold px-3 py-1 rounded-full">${g}</span>`).join('');
+
+  const extrasEl = document.getElementById('modal-extras');
+  extrasEl.innerHTML = '';
+  EXTRA_DEFS.forEach(extra => {
+    if (extra.skipIfHasSound && dj.hasSound) return;
+    const row = document.createElement('label');
+    row.className = 'flex items-center justify-between bg-[#f4f6f8] rounded-lg px-4 py-3 border-2 border-transparent hover:border-bookyellow transition cursor-pointer';
+    row.innerHTML = `
+      <span class="flex items-center gap-3">
+        <input type="checkbox" class="w-5 h-5 modal-extra-checkbox" data-price="${extra.price}">
+        <span><i class="fa-solid ${extra.icon} text-navy/40 mr-1"></i> ${extra.label}</span>
+      </span>
+      <span class="font-black text-navy">+${extra.price} €</span>
+    `;
+    extrasEl.appendChild(row);
+  });
+
+  const totalPriceEl = document.getElementById('modal-total-price');
+  function updateModalPrice() {
+    let total = dj.price;
+    extrasEl.querySelectorAll('.modal-extra-checkbox').forEach(cb => {
+      if (cb.checked) total += parseInt(cb.getAttribute('data-price'), 10);
+    });
+    totalPriceEl.textContent = total + ' €';
+  }
+  extrasEl.querySelectorAll('.modal-extra-checkbox').forEach(cb => cb.addEventListener('change', updateModalPrice));
+  updateModalPrice();
+
+  detailModal.classList.remove('hide');
+
+  if (focusBooking) {
+    setTimeout(() => {
+      document.getElementById('modal-book-btn').classList.add('animate-pulse');
+      setTimeout(() => document.getElementById('modal-book-btn').classList.remove('animate-pulse'), 1200);
+    }, 350);
+  }
+}
+
+document.getElementById('modal-close').addEventListener('click', () => {
+  detailModal.classList.add('hide');
+});
+detailModal.addEventListener('click', (e) => {
+  if (e.target === detailModal) detailModal.classList.add('hide');
+});
+
+/* =====================================================================
+   INIT
+   ===================================================================== */
+renderStack();
+</script>
+
+</body>
+</html>
